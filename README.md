@@ -4,7 +4,7 @@ A standalone, internal-pilot messaging portal: 1:1 DMs, group channels, admin br
 
 - **Plan:** [docs/LOCKED_PLAN.md](docs/LOCKED_PLAN.md) — architecture, design system, optimization, differentiation (v1.2).
 - **Build runbook:** [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) — the M1–M5 sequence.
-- **Requirements:** [docs/messaging-app-requirements.md](docs/messaging-app-requirements.md).
+
 
 ## Status
 
