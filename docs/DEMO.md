@@ -28,7 +28,7 @@ npm run dev
 Open **http://localhost:5173**.
 
 **Accounts for the demo:**
-- **Admin:** `<your-admin-email>` / `<from your gitignored backend/.env>` (from `backend/.env`) — needed to show broadcasts.
+- **Admin:** the email and password you set as `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` in your (gitignored) `backend/.env` — needed to show broadcasts. Never commit these values.
 - **Regular users:** register any from the signup screen (e.g. `maya@grove.test` / `grovetest123`). Use an **incognito window** for a second simultaneous user so you can show real-time delivery.
 
 > Tip: keep two browser windows side by side — one signed in as the admin, one incognito as a regular user — so every real-time moment is visible live.
