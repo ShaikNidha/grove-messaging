@@ -93,6 +93,69 @@ d('realtime WebSocket', () => {
     wsB.close();
   });
 
+  // M3's headline feature: a client that missed messages while disconnected catches up by seq,
+  // and the same message arriving twice (backfill + a racing socket frame) renders once.
+  it('reconnect backfill returns exactly the missed messages, by seq', async () => {
+    const a = await makeUser();
+    const b = await makeUser();
+    const conv = (
+      await request(app).post('/api/v1/conversations/direct').set({ Authorization: `Bearer ${a.token}` }).send({ userId: b.id })
+    ).body.conversationId as string;
+
+    await request(app).post(`/api/v1/conversations/${conv}/messages`).set({ Authorization: `Bearer ${a.token}` }).field('body', 'seen');
+    // B reads history and notes its high-water seq, then "goes offline".
+    const seen = (await request(app).get(`/api/v1/conversations/${conv}/messages`).set({ Authorization: `Bearer ${b.token}` })).body
+      .messages as { seq: number }[];
+    const highWater = Math.max(...seen.map((m) => m.seq));
+
+    // Three messages arrive while B is away.
+    for (const t of ['missed-1', 'missed-2', 'missed-3']) {
+      await request(app).post(`/api/v1/conversations/${conv}/messages`).set({ Authorization: `Bearer ${a.token}` }).field('body', t);
+    }
+
+    const backfill = await request(app)
+      .get(`/api/v1/conversations/${conv}/messages/backfill?after_seq=${highWater}`)
+      .set({ Authorization: `Bearer ${b.token}` });
+    expect(backfill.status).toBe(200);
+    const bodies = (backfill.body.messages as { body: string; seq: number }[]).map((m) => m.body);
+    expect(bodies).toEqual(['missed-1', 'missed-2', 'missed-3']); // exactly the gap, in seq order
+    const seqs = (backfill.body.messages as { seq: number }[]).map((m) => m.seq);
+    expect(seqs.every((s) => s > highWater)).toBe(true);
+    expect([...seqs]).toEqual([...seqs].sort((x, y) => x - y));
+  });
+
+  it('a message delivered live AND returned by backfill dedupes to one by id', async () => {
+    const a = await makeUser();
+    const b = await makeUser();
+    const conv = (
+      await request(app).post('/api/v1/conversations/direct').set({ Authorization: `Bearer ${a.token}` }).send({ userId: b.id })
+    ).body.conversationId as string;
+
+    const wsB = await connect(b.token);
+    const live = new Promise<{ id: string; seq: number }>((resolve) => {
+      wsB.on('message', (data) => {
+        const e = JSON.parse(data.toString());
+        if (e.type === 'new-message') resolve(e.payload.message);
+      });
+    });
+
+    await request(app).post(`/api/v1/conversations/${conv}/messages`).set({ Authorization: `Bearer ${a.token}` }).field('body', 'raced');
+    const viaSocket = await live;
+
+    // The same message also comes back via backfill from BEFORE it existed — the classic race.
+    const viaBackfill = (
+      await request(app)
+        .get(`/api/v1/conversations/${conv}/messages/backfill?after_seq=0`)
+        .set({ Authorization: `Bearer ${b.token}` })
+    ).body.messages as { id: string }[];
+
+    const matching = viaBackfill.filter((m) => m.id === viaSocket.id);
+    expect(matching).toHaveLength(1);
+    // Identical id from both paths is what makes client-side dedupe-by-id correct.
+    expect(matching[0]!.id).toBe(viaSocket.id);
+    wsB.close();
+  });
+
   it('rejects a WebSocket upgrade with no/invalid token', async () => {
     await expect(
       new Promise((resolve, reject) => {
