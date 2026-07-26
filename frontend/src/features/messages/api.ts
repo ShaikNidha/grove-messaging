@@ -15,6 +15,46 @@ export function isVoiceAttachment(a: Attachment): boolean {
   return a.mimeType.startsWith('audio/') || a.mimeType === 'video/webm';
 }
 
+/** The curated six — order is fixed forever, never frequency-sorted. */
+export const REACTION_KEYS = ['up', 'check', 'eyes', 'thanks', 'celebrate', 'question'] as const;
+export type ReactionKey = (typeof REACTION_KEYS)[number];
+export const REACTION_GLYPH: Record<ReactionKey, string> = {
+  up: '👍',
+  check: '✅',
+  eyes: '👀',
+  thanks: '🙏',
+  celebrate: '🎉',
+  question: '❓',
+};
+/** Screen readers must never hear "thumbs up sign, three". */
+export const REACTION_NAME: Record<ReactionKey, string> = {
+  up: 'Acknowledged',
+  check: 'Agreed',
+  eyes: 'Looking',
+  thanks: 'Thanks',
+  celebrate: 'Celebrating',
+  question: 'Question',
+};
+
+export interface Reaction {
+  key: ReactionKey;
+  emoji: string;
+  count: number;
+  reactedByMe: boolean;
+  reactedBy: string[];
+}
+
+export function react(conversationId: string, messageId: string, key: ReactionKey): Promise<void> {
+  return api<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`, {
+    method: 'PUT',
+    body: { key },
+  });
+}
+
+export function unreact(conversationId: string, messageId: string): Promise<void> {
+  return api<void>(`/conversations/${conversationId}/messages/${messageId}/reactions`, { method: 'DELETE' });
+}
+
 export interface Message {
   id: string;
   conversationId: string;
@@ -24,6 +64,7 @@ export interface Message {
   seq: number;
   createdAt: string;
   attachments: Attachment[];
+  reactions: Reaction[];
   clientMsgId?: string;
   // client-only states for optimistic rendering
   pending?: boolean;

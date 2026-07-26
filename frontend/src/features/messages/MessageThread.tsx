@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PublicUser } from '../auth/api.js';
 import { useConversation } from '../conversations/hooks.js';
-import { isVoiceAttachment, type Attachment, type Message } from './api.js';
+import { isVoiceAttachment, type Attachment, type Message, type ReactionKey } from './api.js';
+import { ReactionChips, ReactionTray } from './Reactions.js';
+import { useReact } from './useReact.js';
 import { attachmentUrl } from './attachment-url.js';
 import { useMarkRead, useMessages, useSendMessage } from './hooks.js';
 import { recordingSupported, useRecorder } from './useRecorder.js';
@@ -31,6 +33,12 @@ export function MessageThread(props: { conversationId: string; me: PublicUser })
   const schedule = useSchedule(conversationId);
   const recorder = useRecorder();
   const nav = useMessageNav();
+  const reactMutation = useReact(conversationId, me.name);
+
+  function toggleReaction(m: Message, key: ReactionKey, remove: boolean) {
+    if (m.pending) return; // no reacting to a message that hasn't landed yet
+    reactMutation.mutate({ messageId: m.id, key, remove });
+  }
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
@@ -116,7 +124,16 @@ export function MessageThread(props: { conversationId: string; me: PublicUser })
           </p>
         )}
         {messages.map((m) =>
-          isBroadcast ? <Letterhead key={m.id} m={m} /> : <Bubble key={m.id} m={m} mine={m.senderId === me.id} />,
+          isBroadcast ? (
+            <Letterhead key={m.id} m={m} onToggle={(k, rm) => toggleReaction(m, k, rm)} />
+          ) : (
+            <Bubble
+              key={m.id}
+              m={m}
+              mine={m.senderId === me.id}
+              onToggle={(k, rm) => toggleReaction(m, k, rm)}
+            />
+          ),
         )}
         <div ref={bottomRef} />
       </div>
@@ -395,36 +412,81 @@ function SchedulePicker({ onPick, onClose }: { onPick: (d: Date) => void; onClos
   );
 }
 
-function Bubble({ m, mine }: { m: Message; mine: boolean }) {
+function Bubble({
+  m,
+  mine,
+  onToggle,
+}: {
+  m: Message;
+  mine: boolean;
+  onToggle: (key: ReactionKey, remove: boolean) => void;
+}) {
+  const [trayOpen, setTrayOpen] = useState(false);
+  const myReaction = m.reactions.find((r) => r.reactedByMe)?.key ?? null;
+
   return (
+    // P3: focusable target for roving navigation + a stable hook for jump-to-message.
+    // The gutter rule: the bubble is capped at 74%, so actions sit in the free margin —
+    // Grove never covers what you said.
     <div
-      // P3: focusable target for roving navigation + a stable hook for jump-to-message.
       data-msg-id={m.id}
       role="article"
       tabIndex={-1}
-      className={`max-w-[74%] px-3 py-2 rounded-md text-sm leading-relaxed ${
-        mine
-          ? 'self-end bg-cream-200 border border-cream-400 rounded-br-[5px]'
-          : 'self-start bg-surface-raised border border-border rounded-bl-[5px]'
-      } ${m.pending ? 'opacity-60' : ''}`}
+      className={`group flex items-start gap-1.5 max-w-[74%] ${mine ? 'self-end flex-row' : 'self-start flex-row-reverse'}`}
     >
-      {!mine && <span className="block text-[11px] font-bold text-text-muted mb-0.5">{m.senderName}</span>}
-      {m.body && <span className="text-text-primary whitespace-pre-wrap break-words">{m.body}</span>}
-      {m.attachments.map((a) => (
-        <AttachmentView key={a.id} a={a} />
-      ))}
-      {m.failed && <span className="block text-[11px] text-danger mt-1">Not delivered — tap to retry</span>}
+      <div className="relative shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity mt-1">
+        <button
+          type="button"
+          aria-label="React"
+          aria-haspopup="dialog"
+          aria-expanded={trayOpen}
+          onClick={() => setTrayOpen((v) => !v)}
+          className="w-8 h-8 grid place-items-center rounded-full text-olive-600 hover:bg-olive-100"
+        >
+          🙂
+        </button>
+        {trayOpen && (
+          <ReactionTray
+            mine={myReaction}
+            onPick={(k) => {
+              onToggle(k, myReaction === k);
+              setTrayOpen(false);
+            }}
+            onClose={() => setTrayOpen(false)}
+          />
+        )}
+      </div>
+
+      <div className="min-w-0">
+        <div
+          className={`px-3 py-2 rounded-md text-sm leading-relaxed ${
+            mine
+              ? 'bg-cream-200 border border-cream-400 rounded-br-[5px]'
+              : 'bg-surface-raised border border-border rounded-bl-[5px]'
+          } ${m.pending ? 'opacity-60' : ''}`}
+        >
+          {!mine && <span className="block text-[11px] font-bold text-text-muted mb-0.5">{m.senderName}</span>}
+          {m.body && <span className="text-text-primary whitespace-pre-wrap break-words">{m.body}</span>}
+          {m.attachments.map((a) => (
+            <AttachmentView key={a.id} a={a} />
+          ))}
+          {m.failed && <span className="block text-[11px] text-danger mt-1">Not delivered — tap to retry</span>}
+        </div>
+        <ReactionChips reactions={m.reactions} onToggle={onToggle} align={mine ? 'end' : 'start'} />
+      </div>
     </div>
   );
 }
 
-function Letterhead({ m }: { m: Message }) {
+function Letterhead({ m, onToggle }: { m: Message; onToggle: (key: ReactionKey, remove: boolean) => void }) {
+  const [trayOpen, setTrayOpen] = useState(false);
+  const myReaction = m.reactions.find((r) => r.reactedByMe)?.key ?? null;
   return (
     <div
       data-msg-id={m.id}
       role="article"
       tabIndex={-1}
-      className={`self-stretch rounded-lg overflow-hidden border border-border-strong bg-surface-raised shadow-e1 ${m.pending ? 'opacity-60' : ''}`}
+      className={`group self-stretch rounded-lg overflow-hidden border border-border-strong bg-surface-raised shadow-e1 ${m.pending ? 'opacity-60' : ''}`}
     >
       <div className="h-[5px] bg-gradient-to-r from-olive-600 to-olive-700" />
       <div className="p-4">
@@ -441,8 +503,36 @@ function Letterhead({ m }: { m: Message }) {
         {m.attachments.map((a) => (
           <AttachmentView key={a.id} a={a} />
         ))}
-        <div className="mt-3 text-[11px] text-text-muted font-mono border-t border-border pt-2">
-          Delivered quietly · {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        {/* The signature line: acknowledgments gather at the foot of the letter, on the rule. */}
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <ReactionChips reactions={m.reactions} onToggle={onToggle} />
+            <div className="relative opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+              <button
+                type="button"
+                aria-label="React"
+                aria-haspopup="dialog"
+                aria-expanded={trayOpen}
+                onClick={() => setTrayOpen((v) => !v)}
+                className="w-7 h-7 grid place-items-center rounded-full text-olive-600 hover:bg-olive-100 text-sm"
+              >
+                🙂
+              </button>
+              {trayOpen && (
+                <ReactionTray
+                  mine={myReaction}
+                  onPick={(k) => {
+                    onToggle(k, myReaction === k);
+                    setTrayOpen(false);
+                  }}
+                  onClose={() => setTrayOpen(false)}
+                />
+              )}
+            </div>
+          </div>
+          <span className="text-[11px] text-text-muted font-mono whitespace-nowrap">
+            Delivered quietly · {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </span>
         </div>
       </div>
     </div>

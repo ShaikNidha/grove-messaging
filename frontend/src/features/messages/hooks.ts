@@ -39,6 +39,7 @@ export function useSendMessage(conversationId: string, selfId: string, selfName:
           durationMs: voice?.durationMs ?? null,
           waveformPeaks: voice?.waveform ?? null,
         })),
+        reactions: [],
         pending: true,
       };
       qc.setQueryData<Message[]>(key, (prev) => [...(prev ?? []), optimistic]);

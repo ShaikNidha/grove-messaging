@@ -67,6 +67,43 @@ export function useRealtime(selfId: string | null): void {
       onOpen,
       onEvent: (e: ServerEvent) => {
         if (e.type === 'new-message') onNewMessage(e.payload as NewMessagePayload);
+        else if (e.type === 'reaction-changed') {
+          // Absolute count (the frame is self-healing over a lossy socket); actorId lets each
+          // client derive its own reactedByMe, since no viewer field can be in a fan-out frame.
+          const p = e.payload as {
+            conversationId: string;
+            messageId: string;
+            key: import('../messages/api.js').ReactionKey;
+            action: 'added' | 'removed';
+            actorId: string;
+            count: number;
+          };
+          const key = ['messages', p.conversationId];
+          if (!qc.getQueryData<Message[]>(key)) return;
+          qc.setQueryData<Message[]>(key, (list) =>
+            (list ?? []).map((m) => {
+              if (m.id !== p.messageId) return m;
+              const others = m.reactions.filter((r) => r.key !== p.key);
+              const existing = m.reactions.find((r) => r.key === p.key);
+              const isMine = p.actorId === selfId;
+              if (p.count <= 0) return { ...m, reactions: others };
+              const reactedByMe = isMine ? p.action === 'added' : (existing?.reactedByMe ?? false);
+              return {
+                ...m,
+                reactions: [
+                  ...others,
+                  {
+                    key: p.key,
+                    emoji: existing?.emoji ?? '',
+                    count: p.count,
+                    reactedByMe,
+                    reactedBy: existing?.reactedBy ?? [],
+                  },
+                ],
+              };
+            }),
+          );
+        }
         else if (e.type === 'unread-update') {
           const { conversationId, unread } = e.payload as { conversationId: string; unread: number };
           qc.setQueryData<ConversationRow[]>(['conversations'], (prev) =>

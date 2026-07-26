@@ -5,7 +5,7 @@ const WS_PATH = import.meta.env.VITE_WS_URL ?? '/ws';
 const MARKER = 'grove';
 
 export interface ServerEvent {
-  type: 'ready' | 'new-message' | 'unread-update' | 'membership-changed';
+  type: 'ready' | 'new-message' | 'unread-update' | 'membership-changed' | 'reaction-changed';
   payload?: unknown;
 }
 
