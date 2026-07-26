@@ -159,6 +159,27 @@ export const adminInvites = pgTable(
   (t) => ({ byHash: uniqueIndex('ai_hash_idx').on(t.tokenHash) }),
 );
 
+/**
+ * M9 — Message reactions. Keyed on a stable short code (never the emoji glyph).
+ * Composite PK on (message_id, user_id) enforces ONE reaction per person, replace-on-new —
+ * so a message can never show more than the six curated chips, by construction.
+ * message_id leads the PK index, so the page aggregate is an index-only scan (no extra index).
+ */
+export const messageReactions = pgTable(
+  'message_reactions',
+  {
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reactionKey: varchar('reaction_key', { length: 24 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.messageId, t.userId] }) }),
+);
+
 /** M7 — Scheduled send. A future-instant message queued for delivery through the normal send path. */
 export const scheduledStatusEnum = pgEnum('scheduled_message_status', [
   'pending',

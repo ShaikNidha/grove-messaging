@@ -6,6 +6,7 @@ import { requireAuth } from '../../middleware/require-auth.js';
 import { validate } from '../../middleware/validate.js';
 import type { RealtimeHub } from '../../realtime/hub.js';
 import type { StorageProvider } from '../../storage/storage.js';
+import { reactionsRouter } from '../reactions/reactions.routes.js';
 import {
   backfillQuerySchema,
   historyQuerySchema,
@@ -69,6 +70,10 @@ export function messagesRouter(db: Db, hub?: RealtimeHub, storage?: StorageProvi
       .then(() => res.status(204).end())
       .catch(next);
   });
+
+  // Registered AFTER the literal /backfill and /read routes: Express matches in
+  // registration order, so parameterised paths must come last.
+  r.use('/:messageId/reactions', reactionsRouter(db, hub));
 
   return r;
 }

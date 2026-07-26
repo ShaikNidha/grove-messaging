@@ -112,12 +112,12 @@ export class MessagesService {
 
   async history(userId: string, conversationId: string, limit: number, beforeSeq?: number) {
     await this.assertMember(conversationId, userId);
-    return this.repo.history(conversationId, limit, beforeSeq);
+    return this.repo.history(conversationId, limit, beforeSeq, userId);
   }
 
   async backfill(userId: string, conversationId: string, afterSeq: number, limit: number) {
     await this.assertMember(conversationId, userId);
-    return this.repo.backfill(conversationId, afterSeq, limit);
+    return this.repo.backfill(conversationId, afterSeq, limit, userId);
   }
 
   async markRead(userId: string, conversationId: string, seq: number) {

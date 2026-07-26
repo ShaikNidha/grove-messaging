@@ -30,6 +30,16 @@ export function canCreateBroadcast(a: Actor): boolean {
 }
 
 /**
+ * Reacting is ACKNOWLEDGMENT, not authorship — allowed for any member, including in
+ * read-only broadcasts. It creates no message, no seq, no unread, and never notifies.
+ * The unused `_type` is deliberate: it records that broadcast was considered and allowed,
+ * and makes tightening this a one-line change with a matrix test row already in place.
+ */
+export function canReact(_type: ConvType, a: Actor): boolean {
+  return isMember(a);
+}
+
+/**
  * Removing a member: owner/admin may remove anyone; any member may remove themselves (leave).
  */
 export function canRemoveMember(a: Actor, targetIsSelf: boolean): boolean {

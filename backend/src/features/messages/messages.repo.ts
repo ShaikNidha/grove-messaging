@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import { attachments, messages, users } from '../../db/schema.js';
 import { AttachmentsRepo, type AttachmentDto } from '../attachments/attachments.repo.js';
+import { ReactionsRepo, type ReactionDto } from '../reactions/reactions.repo.js';
 
 export interface StoredAttachment {
   storageKey: string;
@@ -21,12 +22,15 @@ export interface MessageDto {
   seq: number;
   createdAt: string;
   attachments: AttachmentDto[];
+  reactions: ReactionDto[];
 }
 
 export class MessagesRepo {
   private readonly attachmentsRepo: AttachmentsRepo;
+  private readonly reactionsRepo: ReactionsRepo;
   constructor(private readonly db: Db) {
     this.attachmentsRepo = new AttachmentsRepo(db);
+    this.reactionsRepo = new ReactionsRepo(db);
   }
 
   /**
@@ -98,6 +102,7 @@ export class MessagesRepo {
         seq: Number(row.seq),
         createdAt: (row.createdAt as unknown as Date).toISOString(),
         attachments: atts,
+        reactions: [], // a brand-new message provably has none — no query needed
       };
     });
   }
@@ -119,8 +124,14 @@ export class MessagesRepo {
 
   private async normalize(
     rows: Awaited<ReturnType<ReturnType<MessagesRepo['select']>['execute']>>,
+    viewerId: string,
   ): Promise<MessageDto[]> {
-    const attMap = await this.attachmentsRepo.forMessages(rows.map((r) => r.id));
+    const ids = rows.map((r) => r.id);
+    // Independent loaders — run in parallel, not serially (each adds latency otherwise).
+    const [attMap, rxMap] = await Promise.all([
+      this.attachmentsRepo.forMessages(ids),
+      this.reactionsRepo.forMessages(ids, viewerId),
+    ]);
     return rows.map((r) => ({
       id: r.id,
       conversationId: r.conversationId,
@@ -130,27 +141,38 @@ export class MessagesRepo {
       seq: Number(r.seq),
       createdAt: (r.createdAt as unknown as Date).toISOString(),
       attachments: attMap.get(r.id) ?? [],
+      reactions: rxMap.get(r.id) ?? [],
     }));
   }
 
   /** Newest-first page; older pages via before_seq cursor. Returned ascending for render. */
-  async history(conversationId: string, limit: number, beforeSeq?: number): Promise<MessageDto[]> {
+  async history(
+    conversationId: string,
+    limit: number,
+    beforeSeq: number | undefined,
+    viewerId: string,
+  ): Promise<MessageDto[]> {
     const conds = [eq(messages.conversationId, conversationId)];
     if (beforeSeq !== undefined) conds.push(lt(messages.seq, beforeSeq));
     const rows = await this.select()
       .where(and(...conds))
       .orderBy(desc(messages.seq))
       .limit(limit);
-    return (await this.normalize(rows)).reverse();
+    return (await this.normalize(rows, viewerId)).reverse();
   }
 
   /** Reconnect backfill: everything with seq > after_seq, ascending. */
-  async backfill(conversationId: string, afterSeq: number, limit: number): Promise<MessageDto[]> {
+  async backfill(
+    conversationId: string,
+    afterSeq: number,
+    limit: number,
+    viewerId: string,
+  ): Promise<MessageDto[]> {
     const rows = await this.select()
       .where(and(eq(messages.conversationId, conversationId), gt(messages.seq, afterSeq)))
       .orderBy(asc(messages.seq))
       .limit(limit);
-    return this.normalize(rows);
+    return this.normalize(rows, viewerId);
   }
 
   markRead(conversationId: string, userId: string, seq: number) {

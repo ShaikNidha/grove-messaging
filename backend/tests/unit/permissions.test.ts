@@ -3,6 +3,7 @@ import {
   canCreateBroadcast,
   canManage,
   canPost,
+  canReact,
   canRemoveMember,
   type Actor,
 } from '../../src/features/conversations/permissions.js';
@@ -25,6 +26,28 @@ describe('canPost', () => {
   });
   it('direct/group members always post', () => {
     expect(canPost('direct', member)).toBe(true);
+  });
+});
+
+describe('canReact', () => {
+  // Acknowledgment ≠ authorship: every member may react, in every conversation type,
+  // INCLUDING read-only broadcasts. Only non-members are refused.
+  it('allows any member in every conversation type', () => {
+    for (const type of ['direct', 'group', 'broadcast'] as const) {
+      expect(canReact(type, member)).toBe(true);
+      expect(canReact(type, owner)).toBe(true);
+      expect(canReact(type, adminMember)).toBe(true);
+    }
+  });
+  it('refuses non-members, even global admins', () => {
+    for (const type of ['direct', 'group', 'broadcast'] as const) {
+      expect(canReact(type, outsider)).toBe(false);
+      expect(canReact(type, outsideAdmin)).toBe(false);
+    }
+  });
+  it('notably: a broadcast member may react but may NOT post', () => {
+    expect(canReact('broadcast', member)).toBe(true);
+    expect(canPost('broadcast', member)).toBe(false);
   });
 });
 
