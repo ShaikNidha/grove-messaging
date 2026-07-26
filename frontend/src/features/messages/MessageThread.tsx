@@ -5,6 +5,7 @@ import { isVoiceAttachment, type Attachment, type Message } from './api.js';
 import { attachmentUrl } from './attachment-url.js';
 import { useMarkRead, useMessages, useSendMessage } from './hooks.js';
 import { recordingSupported, useRecorder } from './useRecorder.js';
+import { useMessageNav } from './useMessageNav.js';
 import { VoicePlayer } from './VoicePlayer.js';
 import { ScheduledShelf } from '../scheduled/ScheduledShelf.js';
 import { useSchedule } from '../scheduled/hooks.js';
@@ -29,6 +30,7 @@ export function MessageThread(props: { conversationId: string; me: PublicUser })
   const markRead = useMarkRead(conversationId);
   const schedule = useSchedule(conversationId);
   const recorder = useRecorder();
+  const nav = useMessageNav();
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
@@ -98,7 +100,15 @@ export function MessageThread(props: { conversationId: string; me: PublicUser })
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto p-5 flex flex-col gap-3 min-h-0">
+      {/* P3: one tab stop into the log; arrow keys rove between messages. */}
+      <div
+        ref={nav.listRef}
+        onKeyDown={nav.onKeyDown}
+        role="log"
+        aria-label="Messages"
+        tabIndex={0}
+        className="flex-1 overflow-auto p-5 flex flex-col gap-3 min-h-0"
+      >
         {isLoading && <p className="text-text-muted text-sm">Loading…</p>}
         {!isLoading && messages.length === 0 && (
           <p className="text-text-muted text-sm m-auto font-display text-lg">
@@ -388,6 +398,10 @@ function SchedulePicker({ onPick, onClose }: { onPick: (d: Date) => void; onClos
 function Bubble({ m, mine }: { m: Message; mine: boolean }) {
   return (
     <div
+      // P3: focusable target for roving navigation + a stable hook for jump-to-message.
+      data-msg-id={m.id}
+      role="article"
+      tabIndex={-1}
       className={`max-w-[74%] px-3 py-2 rounded-md text-sm leading-relaxed ${
         mine
           ? 'self-end bg-cream-200 border border-cream-400 rounded-br-[5px]'
@@ -406,7 +420,12 @@ function Bubble({ m, mine }: { m: Message; mine: boolean }) {
 
 function Letterhead({ m }: { m: Message }) {
   return (
-    <div className={`self-stretch rounded-lg overflow-hidden border border-border-strong bg-surface-raised shadow-e1 ${m.pending ? 'opacity-60' : ''}`}>
+    <div
+      data-msg-id={m.id}
+      role="article"
+      tabIndex={-1}
+      className={`self-stretch rounded-lg overflow-hidden border border-border-strong bg-surface-raised shadow-e1 ${m.pending ? 'opacity-60' : ''}`}
+    >
       <div className="h-[5px] bg-gradient-to-r from-olive-600 to-olive-700" />
       <div className="p-4">
         <div className="flex items-center gap-2.5 mb-1">

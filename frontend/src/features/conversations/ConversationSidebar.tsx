@@ -61,33 +61,36 @@ export function ConversationSidebar(props: {
           const active = c.id === props.selectedId;
           const isChannel = c.type !== 'direct';
           return (
-            <button
-              key={c.id}
-              onClick={() => props.onSelect(c.id)}
-              className={`relative grid grid-cols-[38px_1fr_auto] gap-2.5 items-center text-left px-3 py-2 rounded-md transition-colors ${
-                active ? 'bg-white/15' : 'hover:bg-white/10'
-              }`}
-            >
-              {unread && <span className="absolute left-0.5 top-2 bottom-2 w-[3px] rounded bg-gold-500" aria-hidden />}
-              <span
-                className="w-[38px] h-[38px] rounded-full grid place-items-center text-sm font-semibold text-cream-50"
-                style={{ background: avatarColor(c.otherUserId ?? c.id) }}
+            // P1: a wrapper, not a button — row actions must be SIBLINGS of the row button
+            // (nesting a control inside a <button> is invalid HTML and unreachable by AT).
+            <div key={c.id} className="relative group">
+              <button
+                onClick={() => props.onSelect(c.id)}
+                className={`w-full relative grid grid-cols-[38px_1fr_auto] gap-2.5 items-center text-left px-3 py-2 rounded-md transition-colors ${
+                  active ? 'bg-white/15' : 'hover:bg-white/10'
+                }`}
               >
-                {isChannel ? <span className="opacity-80">#</span> : initials(c.title)}
-              </span>
-              <span className="min-w-0">
-                <span className={`block truncate text-sm ${unread ? 'font-bold' : 'font-medium'}`}>
-                  {c.title ?? 'Conversation'}
-                  {c.type === 'broadcast' && <span className="ml-1 opacity-70">📣</span>}
+                {unread && <span className="absolute left-0.5 top-2 bottom-2 w-[3px] rounded bg-gold-500" aria-hidden />}
+                <span
+                  className="w-[38px] h-[38px] rounded-full grid place-items-center text-sm font-semibold text-cream-50"
+                  style={{ background: avatarColor(c.otherUserId ?? c.id) }}
+                >
+                  {isChannel ? <span className="opacity-80">#</span> : initials(c.title)}
                 </span>
-                <span className="block truncate text-xs text-cream-50/70">{conversationPreview(c)}</span>
-              </span>
-              {unread && (
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-gold-600 text-olive-950 text-xs font-bold grid place-items-center font-mono">
-                  {c.unreadCount}
+                <span className="min-w-0">
+                  <span className={`block truncate text-sm ${unread ? 'font-bold' : 'font-medium'}`}>
+                    {c.title ?? 'Conversation'}
+                    {c.type === 'broadcast' && <span className="ml-1 opacity-70">📣</span>}
+                  </span>
+                  <span className="block truncate text-xs text-cream-50/70">{conversationPreview(c)}</span>
                 </span>
-              )}
-            </button>
+                {unread && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-gold-600 text-olive-950 text-xs font-bold grid place-items-center font-mono group-hover:invisible">
+                    {c.unreadCount}
+                  </span>
+                )}
+              </button>
+            </div>
           );
         })}
       </div>
