@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+**/node_modules/
+
+# build output
+dist/
+build/
+**/dist/
+
+# env & secrets — NEVER commit
+.env
+.env.*
+!.env.example
+**/.env
+!**/.env.example
+
+# local attachment storage (dev)
+backend/uploads/
+backend/data/
+
+# test & coverage artifacts
+coverage/
+playwright-report/
+test-results/
+**/*.log
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

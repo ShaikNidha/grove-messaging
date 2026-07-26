@@ -1,0 +1,26 @@
+{
+  "name": "grove",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Grove — standalone messaging web portal",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n backend,frontend -c blue,magenta \"npm -w backend run dev\" \"npm -w frontend run dev\"",
+    "build": "npm -w backend run build && npm -w frontend run build",
+    "check": "npm -w backend run check && npm -w frontend run check",
+    "lint": "npm -w backend run lint && npm -w frontend run lint",
+    "test": "npm -w backend run test && npm -w frontend run test",
+    "db:generate": "npm -w backend run db:generate",
+    "db:migrate": "npm -w backend run db:migrate",
+    "db:seed:admin": "npm -w backend run db:seed:admin"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20 <21"
+  }
+}
