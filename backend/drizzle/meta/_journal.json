@@ -29,6 +29,13 @@
       "when": 1785045145935,
       "tag": "0003_message_reactions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1785045823555,
+      "tag": "0004_conversation_pin",
+      "breakpoints": true
     }
   ]
 }

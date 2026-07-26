@@ -24,6 +24,11 @@ export type ServerEvent =
         count: number;
       };
     }
+  /**
+   * Per-user, so it goes ONLY to the actor's own sockets — exactly how markRead notifies a
+   * user's other devices. Without it, a second tab shows a permanently stale sidebar order.
+   */
+  | { type: 'conversation-pin-changed'; payload: { conversationId: string; pinnedAt: string | null } }
   | {
       type: 'membership-changed';
       payload: {

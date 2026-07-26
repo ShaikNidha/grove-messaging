@@ -54,6 +54,18 @@ export class ConversationsService {
     return this.repo.isMember(conversationId, userId);
   }
 
+  /** Pin/unpin for me only. Non-member → 404 (no existence oracle). */
+  async setPinned(userId: string, conversationId: string, pinned: boolean): Promise<void> {
+    if (!(await this.repo.isMember(conversationId, userId))) throw new NotFoundError();
+    await this.repo.setPinned(conversationId, userId, pinned);
+    const at = await this.repo.pinnedAt(conversationId, userId);
+    // Only my own devices care — this changes nobody else's ordering.
+    this.hub?.publishToUsers([userId], {
+      type: 'conversation-pin-changed',
+      payload: { conversationId, pinnedAt: at ? at.toISOString() : null },
+    });
+  }
+
   // ---- helpers ----
   private async actor(conversationId: string, userId: string): Promise<Actor> {
     const [memberRole, globalRole] = await Promise.all([

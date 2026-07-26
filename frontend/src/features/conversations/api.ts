@@ -11,6 +11,11 @@ export interface ConversationRow {
   lastSeq: number | null;
   lastMessageAt: string | null;
   unreadCount: number;
+  pinnedAt: string | null;
+}
+
+export function setConversationPinned(id: string, pinned: boolean): Promise<void> {
+  return api<void>(`/conversations/${id}/pin`, { method: pinned ? 'PUT' : 'DELETE' });
 }
 
 /** The list-row preview text: voice/attachment aware, no download needed. */

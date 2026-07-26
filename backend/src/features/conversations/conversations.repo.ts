@@ -13,6 +13,8 @@ export interface ConversationListRow {
   lastSeq: number | null;
   lastMessageAt: string | null;
   unreadCount: number;
+  /** ISO instant when I pinned this, or null. Not a boolean — the client re-sorts optimistically. */
+  pinnedAt: string | null;
 }
 
 export class ConversationsRepo {
@@ -88,6 +90,7 @@ export class ConversationsRepo {
         la.duration_ms AS last_attachment_duration_ms,
         lm.seq AS last_seq,
         lm.created_at AS last_message_at,
+        cm.pinned_at AS pinned_at,
         COALESCE(u.unread_count, 0) AS unread_count
       FROM conversation_members cm
       JOIN conversations c ON c.id = cm.conversation_id
@@ -118,7 +121,10 @@ export class ConversationsRepo {
         LIMIT 1
       ) other ON c.type = 'direct'
       WHERE cm.user_id = ${userId}
-      ORDER BY lm.seq DESC NULLS LAST
+      -- NULLS LAST already puts every unpinned row after every pinned one, so no boolean key
+      -- is needed. c.id is a tie-breaker: two message-less conversations otherwise tie on
+      -- lm.seq IS NULL and Postgres may order them differently across fetches (UI jitter).
+      ORDER BY cm.pinned_at DESC NULLS LAST, lm.seq DESC NULLS LAST, c.id
     `);
     return (result.rows as Record<string, unknown>[]).map((r) => ({
       id: r.id as string,
@@ -131,6 +137,7 @@ export class ConversationsRepo {
       lastSeq: r.last_seq === null ? null : Number(r.last_seq),
       lastMessageAt: (r.last_message_at as string | null) ?? null,
       unreadCount: Number(r.unread_count ?? 0),
+      pinnedAt: r.pinned_at == null ? null : new Date(r.pinned_at as string).toISOString(),
     }));
   }
 
@@ -234,6 +241,30 @@ export class ConversationsRepo {
       .where(
         and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)),
       );
+  }
+
+  /**
+   * Pin for one user. COALESCE so a re-PUT is truly idempotent — a bare now() would silently
+   * reorder the pinned group on a double-tap.
+   */
+  async setPinned(conversationId: string, userId: string, pinned: boolean) {
+    return this.db
+      .update(conversationMembers)
+      .set({ pinnedAt: pinned ? sql`COALESCE(${conversationMembers.pinnedAt}, now())` : null })
+      .where(
+        and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)),
+      );
+  }
+
+  async pinnedAt(conversationId: string, userId: string): Promise<Date | null> {
+    const rows = await this.db
+      .select({ at: conversationMembers.pinnedAt })
+      .from(conversationMembers)
+      .where(
+        and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)),
+      )
+      .limit(1);
+    return rows[0]?.at ?? null;
   }
 
   async globalRole(userId: string): Promise<'user' | 'admin' | null> {

@@ -60,6 +60,21 @@ export function conversationsRouter(db: Db, hub?: RealtimeHub, storage?: Storage
       .catch(next);
   });
 
+  // Per-user pin to the top of MY sidebar. Idempotent both ways.
+  r.put('/:id/pin', validate({ params: conversationIdParams }), (req, res, next) => {
+    service
+      .setPinned(req.user!.id, req.params.id as string, true)
+      .then(() => res.status(204).end())
+      .catch(next);
+  });
+
+  r.delete('/:id/pin', validate({ params: conversationIdParams }), (req, res, next) => {
+    service
+      .setPinned(req.user!.id, req.params.id as string, false)
+      .then(() => res.status(204).end())
+      .catch(next);
+  });
+
   r.patch('/:id', validate({ params: conversationIdParams, body: renameSchema }), (req, res, next) => {
     service
       .rename(req.user!.id, req.params.id as string, req.body.name)

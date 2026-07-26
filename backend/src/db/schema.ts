@@ -66,6 +66,9 @@ export const conversationMembers = pgTable(
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
     role: memberRoleEnum('role').notNull().default('member'),
     lastReadSeq: bigint('last_read_seq', { mode: 'number' }).notNull().default(0),
+    // M9: per-user conversation pin. On the membership row (not a separate table) because the
+    // grain IS (conversation, user) — and leaving a conversation then deletes the pin for free.
+    pinnedAt: timestamp('pinned_at', { withTimezone: true }),
   },
   (t) => ({
     pk: primaryKey({ columns: [t.conversationId, t.userId] }),
