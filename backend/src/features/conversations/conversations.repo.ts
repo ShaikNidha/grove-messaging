@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import { conversationMembers, conversations, users } from '../../db/schema.js';
 
@@ -147,6 +147,22 @@ export class ConversationsRepo {
       .from(conversationMembers)
       .where(eq(conversationMembers.conversationId, conversationId));
     return rows.map((r) => r.userId);
+  }
+
+  /**
+   * The other participant in a direct conversation, from the viewer's perspective. A DM has no
+   * `conversations.name` of its own, so its title IS the counterpart — the same rule the sidebar
+   * applies inline via `CASE WHEN c.type = 'direct' THEN other.name`, kept in one place here so
+   * the thread header and the sidebar row can never disagree.
+   */
+  async directCounterpart(conversationId: string, viewerId: string): Promise<{ id: string; name: string } | null> {
+    const rows = await this.db
+      .select({ id: users.id, name: users.name })
+      .from(conversationMembers)
+      .innerJoin(users, eq(users.id, conversationMembers.userId))
+      .where(and(eq(conversationMembers.conversationId, conversationId), ne(conversationMembers.userId, viewerId)))
+      .limit(1);
+    return rows[0] ?? null;
   }
 
   async getMeta(conversationId: string) {

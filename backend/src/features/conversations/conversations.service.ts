@@ -39,15 +39,19 @@ export class ConversationsService {
     if (!(await this.repo.isMember(conversationId, userId))) throw new NotFoundError();
     const meta = await this.repo.getMeta(conversationId);
     if (!meta) throw new NotFoundError();
-    // For DMs, surface the counterpart's next quiet-hours end (if they're in focus now) so the
-    // composer can offer to schedule for when they're back. Minimal disclosure: only "quiet until T".
+    // A DM stores no name of its own, so name it for THIS viewer: the person they're talking to.
+    // Also surface the counterpart's next quiet-hours end (if they're in focus now) so the composer
+    // can offer to schedule for when they're back. Minimal disclosure: only "quiet until T".
+    let name = meta.name;
     let counterpartQuietUntil: string | null = null;
     if (meta.type === 'direct') {
-      const memberIds = await this.repo.listMemberIds(conversationId);
-      const otherId = memberIds.find((id) => id !== userId);
-      if (otherId) counterpartQuietUntil = await this.quietHours.quietUntil(otherId);
+      const other = await this.repo.directCounterpart(conversationId, userId);
+      if (other) {
+        name = other.name;
+        counterpartQuietUntil = await this.quietHours.quietUntil(other.id);
+      }
     }
-    return { ...meta, counterpartQuietUntil };
+    return { ...meta, name, counterpartQuietUntil };
   }
 
   requireMember(userId: string, conversationId: string) {

@@ -92,7 +92,9 @@ export function MessageThread(props: { conversationId: string; me: PublicUser })
     if (fileInput.current) fileInput.current.value = '';
   }
 
-  const headerTitle = meta?.name ?? 'Direct message';
+  // The server names a DM after the counterpart, so this is their name. Blank (not a placeholder)
+  // until meta lands, so the header never flashes the wrong title and then swaps.
+  const headerTitle = meta ? (meta.name ?? 'Direct message') : '';
   const headerSub =
     meta?.type === 'broadcast' ? 'Broadcast · read-only for members' : meta?.type === 'group' ? 'Group' : 'Direct message';
 

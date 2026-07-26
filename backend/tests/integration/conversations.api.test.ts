@@ -104,4 +104,42 @@ d('conversations + messages API', () => {
     expect(row.lastMessageBody).toBe('hello b');
     expect(row.unreadCount).toBe(1);
   });
+
+  it('names a direct conversation after the counterpart, per viewer, matching the sidebar', async () => {
+    const named = async (name: string) => {
+      const res = await request(app).post('/api/v1/auth/register').send({ name, email: unique(), password: 'password123' });
+      return { token: res.body.accessToken as string, id: res.body.user.id as string };
+    };
+    const ada = await named('Ada Lovelace');
+    const bo = await named('Bo Chen');
+    const conv = (await request(app).post('/api/v1/conversations/direct').set(auth(ada.token)).send({ userId: bo.id }))
+      .body.conversationId as string;
+
+    // The SAME conversation is titled differently for each viewer — it is named for the other person.
+    const asAda = await request(app).get(`/api/v1/conversations/${conv}`).set(auth(ada.token));
+    expect(asAda.status).toBe(200);
+    expect(asAda.body.conversation.name).toBe('Bo Chen');
+    const asBo = await request(app).get(`/api/v1/conversations/${conv}`).set(auth(bo.token));
+    expect(asBo.body.conversation.name).toBe('Ada Lovelace');
+    expect(asAda.body.conversation.name).not.toBe(asBo.body.conversation.name);
+
+    // The thread header and the sidebar row must never disagree.
+    const list = await request(app).get('/api/v1/conversations').set(auth(ada.token));
+    const row = list.body.conversations.find((c: { id: string }) => c.id === conv);
+    expect(row.title).toBe(asAda.body.conversation.name);
+  });
+
+  it('a group keeps its own name for every viewer', async () => {
+    const a = await makeUser();
+    const b = await makeUser();
+    const conv = (
+      await request(app).post('/api/v1/conversations/group').set(auth(a.token)).send({ name: 'Project Grove', memberIds: [b.id] })
+    ).body.conversationId as string;
+
+    for (const t of [a.token, b.token]) {
+      const res = await request(app).get(`/api/v1/conversations/${conv}`).set(auth(t));
+      expect(res.body.conversation.name).toBe('Project Grove'); // not overwritten by the DM-naming rule
+      expect(res.body.conversation.type).toBe('group');
+    }
+  });
 });
