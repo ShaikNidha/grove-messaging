@@ -17,7 +17,9 @@ services:
 
   backend:
     build:
-      context: ./backend
+      # Root context so the image can `npm ci` from the workspace lockfile.
+      context: .
+      dockerfile: backend/Dockerfile
     # migrate → seed first admin (idempotent) → start
     command: ["sh", "-c", "node dist/src/db/migrate.js && node dist/scripts/seed-admin.js && node dist/src/index.js"]
     environment:
@@ -54,7 +56,9 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      # Root context so the image can `npm ci` from the workspace lockfile.
+      context: .
+      dockerfile: frontend/Dockerfile
     ports:
       - "${FRONTEND_PORT:-5173}:80"
     depends_on:

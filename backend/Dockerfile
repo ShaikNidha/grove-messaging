@@ -1,24 +1,47 @@
-# Build context = ./backend
-FROM node:20-bookworm-slim AS build
+# Build context = repo root (see docker-compose.yml), NOT ./backend.
+# This is deliberate: package-lock.json lives at the workspace root, and `npm ci` needs
+# it in the context. A per-package context can only run `npm install`, which re-resolves
+# every ^range at build time and makes the image non-reproducible.
+
+# ---- runtime dependencies only (no devDependencies) ----
+FROM node:20-bookworm-slim AS proddeps
 WORKDIR /app
 # bcrypt is a native module — needs a toolchain to build
-RUN apt-get update && apt-get install -y python3 make g++ && rm -rf /var/lib/apt/lists/*
-COPY package.json ./
-RUN npm install
-COPY tsconfig.json tsconfig.build.json drizzle.config.ts ./
-COPY src ./src
-COPY scripts ./scripts
-COPY drizzle ./drizzle
-RUN npm run build
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json ./
+COPY backend/package.json ./backend/
+RUN npm ci --omit=dev --workspace backend --include-workspace-root
 
-FROM node:20-bookworm-slim AS runtime
+# ---- build (needs devDependencies for tsc) ----
+FROM node:20-bookworm-slim AS build
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json ./
+COPY backend/package.json ./backend/
+RUN npm ci --workspace backend --include-workspace-root
+COPY backend/tsconfig.json backend/tsconfig.build.json backend/drizzle.config.ts ./backend/
+COPY backend/src ./backend/src
+COPY backend/scripts ./backend/scripts
+# tsconfig has rootDir "." and includes src + scripts, so this emits
+# backend/dist/src/** and backend/dist/scripts/**.
+RUN npm -w backend run build
+
+# ---- runtime ----
+FROM node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production
-COPY package.json ./
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/drizzle ./drizzle
-RUN mkdir -p /data/uploads
+# Copy the whole workspace layout so npm's hoisted root node_modules resolves exactly
+# as it did at install time. Only the prod-deps tree comes across — no devDependencies.
+COPY --from=proddeps /app /app
+COPY --from=build /app/backend/dist /app/backend/dist
+COPY backend/drizzle /app/backend/drizzle
+# A fresh named volume inherits the mount point's ownership, so chown before USER
+# is what lets the non-root process write attachments to /data/uploads.
+RUN mkdir -p /data/uploads && chown -R node:node /data/uploads
+USER node
+WORKDIR /app/backend
 EXPOSE 3000
-# migrate-then-start
+# migrate-then-start. `migrationsFolder: './drizzle'` is CWD-relative, which is why
+# WORKDIR is the package directory and not /app.
 CMD ["sh", "-c", "node dist/src/db/migrate.js && node dist/src/index.js"]
