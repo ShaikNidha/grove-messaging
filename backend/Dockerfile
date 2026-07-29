@@ -3,8 +3,16 @@
 # it in the context. A per-package context can only run `npm install`, which re-resolves
 # every ^range at build time and makes the image non-reproducible.
 
+# A registry read can drop mid-install (observed: ECONNRESET on a green commit).
+# npm's default is 2 retries; the install is the only network-dependent step in the
+# build, so it is worth making it stubborn rather than re-running the whole job.
+FROM node:20-bookworm-slim AS npmbase
+ENV NPM_CONFIG_FETCH_RETRIES=5 \
+    NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=2000 \
+    NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT=120000
+
 # ---- runtime dependencies only (no devDependencies) ----
-FROM node:20-bookworm-slim AS proddeps
+FROM npmbase AS proddeps
 WORKDIR /app
 # bcrypt is a native module — needs a toolchain to build
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
@@ -14,7 +22,7 @@ COPY backend/package.json ./backend/
 RUN npm ci --omit=dev --workspace backend --include-workspace-root
 
 # ---- build (needs devDependencies for tsc) ----
-FROM node:20-bookworm-slim AS build
+FROM npmbase AS build
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
   && rm -rf /var/lib/apt/lists/*
