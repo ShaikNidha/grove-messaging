@@ -1,0 +1,41 @@
+# Build context is the repo root (both images), because the npm lockfile lives here.
+# package-lock.json is deliberately NOT ignored — it is the input to `npm ci`.
+
+# dependencies (reinstalled from the lockfile inside the image)
+node_modules
+**/node_modules
+
+# build output
+dist
+**/dist
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# env & secrets — never into an image layer
+.env
+.env.*
+!.env.example
+**/.env
+!**/.env.example
+
+# local runtime state
+backend/uploads
+backend/data
+
+# tests, coverage, docs, CI — not part of any runtime image
+backend/tests
+coverage
+**/coverage
+playwright-report
+test-results
+docs
+.github
+**/*.log
+
+# vcs & editor
+.git
+.gitignore
+.DS_Store
+Thumbs.db
+.idea
+.vscode

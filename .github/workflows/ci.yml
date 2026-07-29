@@ -73,3 +73,37 @@ jobs:
           path: backend/coverage/
           if-no-files-found: warn
           retention-days: 14
+
+  # Both images build from the repo root and `npm ci` from the workspace lockfile.
+  # Building them here is what stops that from silently rotting: the previous
+  # Dockerfiles ran `npm install` for nine milestones because nothing ever checked.
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -f backend/Dockerfile -t grove-backend:ci .
+
+      - name: Build frontend image
+        run: docker build -f frontend/Dockerfile -t grove-frontend:ci .
+
+      # The runtime stage installs with --omit=dev, so a devDependency in the image
+      # means the prod-deps stage was bypassed. typescript is the canary.
+      - name: Backend image ships no devDependencies
+        run: |
+          # npm may hoist to the workspace root or keep a nested copy; check both.
+          if docker run --rm --entrypoint sh grove-backend:ci -c \
+               'test -d /app/node_modules/typescript || test -d /app/backend/node_modules/typescript'; then
+            echo "::error::typescript present in the runtime image — --omit=dev was bypassed"
+            exit 1
+          fi
+          echo "no devDependencies in the runtime image"
+
+      - name: Backend image runs as non-root and can write uploads
+        run: |
+          whoami_out=$(docker run --rm --entrypoint sh grove-backend:ci -c 'id -un')
+          echo "container user: $whoami_out"
+          [ "$whoami_out" = "node" ] || { echo "::error::expected user node, got $whoami_out"; exit 1; }
+          docker run --rm --entrypoint sh grove-backend:ci \
+            -c 'touch /data/uploads/.probe && echo "uploads writable as $(id -un)"'
