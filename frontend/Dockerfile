@@ -2,7 +2,12 @@
 # Same reason as the backend image: package-lock.json lives at the workspace root and
 # `npm ci` needs it in the context to install the exact resolved tree.
 
+# Same registry-flake hardening as the backend image: npm defaults to 2 retries,
+# and the install is the only network-dependent step in this build.
 FROM node:20-bookworm-slim AS build
+ENV NPM_CONFIG_FETCH_RETRIES=5 \
+    NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=2000 \
+    NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT=120000
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY frontend/package.json ./frontend/
