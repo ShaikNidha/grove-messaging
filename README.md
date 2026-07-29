@@ -20,7 +20,7 @@ Design and architecture were locked before implementation, then reviewed by spec
 
 ## Status
 
-Nine milestones shipped. **70 backend tests green** (unit + integration + WebSocket), strict `tsc` and lint clean in both packages, verified running against a local PostgreSQL.
+Nine milestones shipped. **103 backend tests + 25 frontend tests green** (unit + integration + WebSocket) at **90.6% backend statement coverage**, strict `tsc` and lint clean in both packages. Every push and pull request runs the full suite against a real PostgreSQL in CI, builds both container images, and enforces the coverage floor — so those numbers are checked, not claimed.
 
 **M1 — Foundation.** Monorepo, full schema + migrations, JWT auth (register / login / rotating refresh with reuse-detection / logout), admin invite + redeem, seeded first admin, themed login.
 
