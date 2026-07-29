@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      # Ephemeral, per-run database. These credentials are not secrets: the container
+      # is created and destroyed inside this job and is never reachable from outside it.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: grove
+          POSTGRES_PASSWORD: grove_ci_throwaway
+          POSTGRES_DB: grove_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U grove -d grove_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # The only variable the integration suites need. Each one's beforeAll copies this
+      # into DATABASE_URL, defaults its own JWT/invite secrets, and runs the migrations
+      # itself — so there is no separate migrate step to keep in sync here.
+      TEST_DATABASE_URL: postgres://grove:grove_ci_throwaway@localhost:5432/grove_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # `npm ci` fails if package-lock.json has drifted from any package.json, which is
+      # the behaviour we want: the lockfile is the build input, not a suggestion.
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run check
+
+      - name: Lint
+        run: npm run lint
+
+      # Runs the full backend suite — all 8 integration files included, because
+      # TEST_DATABASE_URL is set above — and measures coverage in the same pass.
+      # tests/integration/ci-guard.test.ts fails the build if that variable ever
+      # goes missing, so a green run can no longer mean "56 tests were skipped".
+      - name: Backend tests + coverage
+        run: npm -w backend run test:coverage
+
+      - name: Frontend tests
+        run: npm -w frontend run test
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage/
+          if-no-files-found: warn
+          retention-days: 14
