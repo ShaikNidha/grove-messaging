@@ -23,7 +23,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.16.0",
-    "@hookform/resolvers": "^3.9.1",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
@@ -31,7 +30,6 @@
     "eslint": "^9.16.0",
     "globals": "^15.13.0",
     "postcss": "^8.4.49",
-    "react-hook-form": "^7.54.0",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.18.0",
